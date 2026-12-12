@@ -148,10 +148,12 @@ tr.off td{color:var(--muted)}
     <div id="ruleList" class="rules"></div>
     <form id="ruleForm" class="toolbar">
       <select id="ru-e" aria-label="Hvaða ær"></select>
+      <input id="ru-ids" type="text" placeholder="númer eða nöfn, t.d. 18-257 20-370 Gæfa" aria-label="Hvaða ær" style="min-width:260px" hidden>
       <select id="ru-v" aria-label="Hvernig"><option value="pref">fari helst undir</option><option value="must">skulu fara undir</option><option value="avoid">fari helst ekki undir</option><option value="never">mega ekki fara undir</option></select>
       <select id="ru-r" aria-label="Hvaða hrút"></select>
       <button type="submit">Bæta við reglu</button>
     </form>
+    <p id="ru-idsMsg" class="small muted" hidden></p>
   </div>
 </section>
 
@@ -436,14 +438,23 @@ function eweCond(ru){if(ru.e!=='ids'){const c=CE[ru.e];return c?{t:c[1],f:c[3]}:
   c={an:S.an,t:(nm.length===1?'Ærin ':'Ærnar ')+(nm.length>5?nm.slice(0,5).join(', ')+' og '+(nm.length-5)+' aðrar':nm.join(', ')),f:a=>set.has(a.key)};condCache.set(ru,c);return c;}
 const ruleTxt=ru=>{const c=eweCond(ru),r=ramCond(ru.r),one=ru.e==='ids'&&(ru.ids||[]).length===1;return (c?c.t:'?')+' '+(one?VERB1:VERB)[ru.v]+' '+(r?r.t:'?');};
 const ramOptsHtml=()=>COND.filter(c=>c[2]&&c[0]!=='all').map(c=>`<option value="${c[0]}">${c[2]}</option>`).join('')+(S.rams.length?'<optgroup label="Ákveðinn hrútur">'+S.rams.map(r=>`<option value="ram:${esc(r.key)}">hrútinn ${esc(r.name||r.id)}</option>`).join('')+'</optgroup>':'');
+function matchEwes(txt){const terms=String(txt||'').trim().split(/[\s,;]+/).filter(Boolean),found=[],miss=[],seen=new Set();
+  for(const t of terms){const tl=t.toLowerCase();let m=S.ewes.filter(e=>e.id.toLowerCase()===tl);
+    if(!m.length)m=S.ewes.filter(e=>e.name&&e.name.toLowerCase()===tl);
+    if(!m.length&&/^\d{5,}$/.test(t))m=S.ewes.filter(e=>e.eid&&e.eid.replace(/\D/g,'').endsWith(t));
+    if(!m.length)miss.push(t);for(const e of m)if(!seen.has(e.key)){seen.add(e.key);found.push(e);}}
+  return {found,miss};}
+function idsSync(){const on=$('#ru-e').value==='ids';$('#ru-ids').hidden=!on;const msg=$('#ru-idsMsg');if(!on){msg.hidden=true;return;}
+  const {found,miss}=matchEwes($('#ru-ids').value);msg.hidden=!found.length&&!miss.length;
+  msg.innerHTML=(found.length?`Fannst ${found.length} ${found.length===1?'ær':'ær'}: ${found.map(e=>esc(e.id+(e.name?' '+e.name:''))).join(', ')}.`:'')+(miss.length?` <span class="lo">Fannst ekki: ${miss.map(esc).join(', ')}.</span>`:'');}
 function renderRules(){
   const rules=S.set.rules||[],rams=S.rams.filter(r=>rs(r).use),ewes=S.ewes.filter(e=>es(e).use);
   $('#ruleList').innerHTML=rules.map((ru,i)=>{const c=eweCond(ru),rc=ramCond(ru.r);const ne=c?ewes.filter(c.f).length:0,nr=rc?rams.filter(rc.f).length:0;
     return `<label><span><b>${i+1}.</b> ${esc(ruleTxt(ru))} <span class="muted small">(${ne} ær · ${nr} ${nr===1?'hrútur':'hrútar'})</span>${nr?'':' <span class="chip warn">enginn hrútur uppfyllir þetta</span>'}</span><button type="button" data-rdel="${i}">Eyða</button></label>`;}).join('')||'<p class="muted small">Engar sérreglur enn.</p>';
   const ve=$('#ru-e').value,vr=$('#ru-r').value;
-  $('#ru-e').innerHTML=COND.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
+  $('#ru-e').innerHTML=COND.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('').replace('</option>','</option><option value="ids">Ákveðnar ær (sláðu inn númer)</option>');
   const sr=$('#sel-r').value;$('#ru-r').innerHTML=ramOptsHtml();$('#sel-r').innerHTML=ramOptsHtml();
-  if(ve)$('#ru-e').value=ve;if(vr&&[...$('#ru-r').options].some(o=>o.value===vr))$('#ru-r').value=vr;
+  if(ve)$('#ru-e').value=ve;idsSync();if(vr&&[...$('#ru-r').options].some(o=>o.value===vr))$('#ru-r').value=vr;
   if(sr&&[...$('#sel-r').options].some(o=>o.value===sr))$('#sel-r').value=sr;else{const f=[...$('#sel-r').options].find(o=>o.value.startsWith('ram:'));if(f)$('#sel-r').value=f.value;}
 }
 /* ---------- stigagjöf ---------- */
@@ -698,7 +709,10 @@ $('#ramTable').addEventListener('change',e=>{const t=e.target,k=t.dataset.ram;if
 $('#eweTable').addEventListener('change',e=>{const t=e.target;if(t.dataset.sel){t.checked?S.sel.add(t.dataset.sel):S.sel.delete(t.dataset.sel);$('#selN').textContent=S.sel.size;return;}
   if(t.id==='selAll'){for(const k of S.vis)t.checked?S.sel.add(k):S.sel.delete(k);renderEwes();return;}const k=t.dataset.ewe;if(!k)return;const s=S.eweSet[k];if(t.dataset.f==='use')s.use=t.checked;else s.fix=t.value;if(t.dataset.f==='use')renderRules();run();});
 $('#eweFilter').addEventListener('input',renderEwes);
-$('#ruleForm').addEventListener('submit',e=>{e.preventDefault();(S.set.rules=S.set.rules||[]).push({e:$('#ru-e').value,v:$('#ru-v').value,r:$('#ru-r').value});renderRules();run();});
+$('#ruleForm').addEventListener('submit',e=>{e.preventDefault();let ru={e:$('#ru-e').value,v:$('#ru-v').value,r:$('#ru-r').value};
+  if(ru.e==='ids'){const {found}=matchEwes($('#ru-ids').value);if(!found.length){toast('Engin ær fannst. Sláðu inn valnúmer eða nafn, t.d. 18-257.');$('#ru-ids').focus();return;}ru.ids=found.map(x=>x.key);$('#ru-ids').value='';}
+  (S.set.rules=S.set.rules||[]).push(ru);renderRules();run();});
+$('#ru-e').addEventListener('change',idsSync);$('#ru-ids').addEventListener('input',idsSync);
 $('#selRule').addEventListener('click',()=>{if(!S.sel.size){toast('Veldu fyrst ær í listanum.');return;}
   (S.set.rules=S.set.rules||[]).push({e:'ids',ids:[...S.sel],v:$('#sel-v').value,r:$('#sel-r').value});const n=S.sel.size;S.sel.clear();renderRules();renderEwes();run();toast(`Regla fyrir ${n} ${n===1?'á':'ær'} búin til`);});
 $('#selClear').addEventListener('click',()=>{S.sel.clear();renderEwes();});
