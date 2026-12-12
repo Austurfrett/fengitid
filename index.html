@@ -177,20 +177,27 @@ tr.off td{color:var(--muted)}
 
 <section id="s-ewes">
   <div class="sechead"><h2><span class="n">4</span>Ær</h2>
-    <label class="small">Leita <input id="eweFilter" type="search" placeholder="númer eða nafn"></label></div>
-  <p class="muted small">Taktu hakið af ám sem á ekki að halda. Í dálkinum „Fest á“ má ákveða hrút handvirkt.</p>
+    <label class="small">Leita <input id="eweFilter" type="search" placeholder="t.d. 18-257 20-370 Gæfa"></label></div>
+  <p class="muted small">Hakaðu við ær í fremsta dálkinum og búðu til reglu fyrir þær. Leitaðu að mörgum í einu með bili eða kommu á milli. Taktu hakið af „Halda“ við ær sem á ekki að halda. Í dálkinum „Fest á“ má festa ær á hrút.</p>
+  <div class="toolbar" id="selBar"><span class="small"><b id="selN">0</b> ær valdar:</span>
+    <select id="sel-v" aria-label="Hvernig"><option value="must">skulu fara undir</option><option value="pref">fari helst undir</option><option value="avoid">fari helst ekki undir</option><option value="never">mega ekki fara undir</option></select>
+    <select id="sel-r" aria-label="Hvaða hrút"></select>
+    <button type="button" id="selRule" class="primary">Búa til reglu</button><button type="button" id="selClear">Hreinsa val</button></div>
   <div class="tw tall"><table id="eweTable"></table></div>
 </section>
 
 <section id="s-res">
   <div class="sechead"><h2><span class="n">5</span>Tillaga að tilhleypingum</h2>
     <div class="toolbar">
-      <button id="againBtn" type="button">Önnur tillaga</button>
+      <button id="redoBtn" type="button">Endurraða</button>
+      <button id="againBtn" type="button">Raða upp á nýtt</button>
+      <button id="undoBtn" type="button">Afturkalla</button>
       <button id="copyBtn" type="button">Afrita lista</button>
       <button id="alertBtn" type="button">Alert-skjal fyrir lesara</button>
       <button id="fjvBtn" type="button">Skjal fyrir Fjárvís</button>
       <button id="xlsxBtn" type="button" class="primary">Sækja Excel</button>
     </div></div>
+  <p class="muted small">Í dálkinum „Færa á“ geturðu sett á undir annan hrút; hún festist þar. <b>Endurraða</b> lagar fjölda og dreifingu í kringum breytingarnar en heldur annars fyrri pörun. Þegar þú breytir stillingum færast aðeins þær ær sem græða á því. <b>Raða upp á nýtt</b> byrjar frá grunni og <b>Afturkalla</b> sækir pörunina á undan. Síðasta pörun geymist í vafranum og kemur aftur þegar sömu skjöl eru sett inn.</p>
   <details id="alertOpts"><summary>Stillingar fyrir Alert- og Fjárvís-skjöl</summary>
     <div class="rules" style="margin-top:10px;max-width:640px">
       <h3>Alert-skjal (Tru-Test)</h3>
@@ -235,9 +242,9 @@ const NOW=new Date(); const SEASON=NOW.getMonth()>=6?NOW.getFullYear():NOW.getFu
 const DEF={w:{gerd:6,fita:4,frjo:5,mjolk:5,heild:0,afurd:3,rida:6,skyld:6,jofn:6},fitaDir:1,horn:'hard',hnifl:'K',color:'off',vv:true,maxF:12.5,gem:true,lambs:true,year:SEASON,seed:1,rules:[]};
 
 /* ---------- staða ---------- */
-const S={files:[],an:new Map(),rams:[],ewes:[],demo:false,ext:[],set:structuredClone(DEF),ramSet:{},eweSet:{},res:null};
-try{const s=JSON.parse(localStorage.getItem('fengitid2')||'null');if(s){Object.assign(S.set,s.set||{});S.set.w=Object.assign({},DEF.w,(s.set||{}).w);S.set.year=SEASON;S.ramSet=s.ramSet||{};S.eweSet=s.eweSet||{};S.ext=s.ext||[];}}catch(e){}
-function persist(){try{localStorage.setItem('fengitid2',JSON.stringify({set:S.set,ramSet:S.demo?{}:S.ramSet,eweSet:S.demo?{}:S.eweSet,ext:S.ext}));}catch(e){}}
+const S={files:[],an:new Map(),rams:[],ewes:[],demo:false,ext:[],plan:null,hist:[],diffFrom:null,dirty:0,sel:new Set(),vis:[],set:structuredClone(DEF),ramSet:{},eweSet:{},res:null};
+try{const s=JSON.parse(localStorage.getItem('fengitid2')||'null');if(s){Object.assign(S.set,s.set||{});S.set.w=Object.assign({},DEF.w,(s.set||{}).w);S.set.year=SEASON;S.ramSet=s.ramSet||{};S.eweSet=s.eweSet||{};S.ext=s.ext||[];S.plan=s.plan||null;S.hist=s.hist||[];}}catch(e){}
+function persist(){try{localStorage.setItem('fengitid2',JSON.stringify({set:S.set,ramSet:S.demo?{}:S.ramSet,eweSet:S.demo?{}:S.eweSet,ext:S.ext,plan:S.demo?S._real&&S._real.plan:S.plan,hist:S.demo?S._real&&S._real.hist:S.hist}));}catch(e){}}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600);}
 
 /* ---------- lestur skjala ---------- */
@@ -319,7 +326,7 @@ async function handleFiles(list){
     }catch(e){msgs.push(`Ekki tókst að lesa „${file.name}“: ${e.message}`);}
   }
   $('#fileMsg').textContent=msgs.join(' ');
-  if(S.files.length){if(S.demo){S.ramSet={};S.eweSet={};try{const s=JSON.parse(localStorage.getItem('fengitid2')||'null');if(s){S.ramSet=s.ramSet||{};S.eweSet=s.eweSet||{};}}catch(e){}}S.demo=false;}
+  if(S.files.length){if(S.demo){S.ramSet={};S.eweSet={};S.plan=null;S.hist=[];S._real=null;try{const s=JSON.parse(localStorage.getItem('fengitid2')||'null');if(s){S.ramSet=s.ramSet||{};S.eweSet=s.eweSet||{};S.plan=s.plan||null;S.hist=s.hist||[];}}catch(e){}}S.demo=false;}
   rebuild();
 }
 
@@ -421,15 +428,23 @@ const COND=[['all','Allar ær','hvaða hrút sem er',()=>true],
 const CE=Object.fromEntries(COND.map(c=>[c[0],c]));
 const VERB={pref:'fari helst undir',must:'skulu fara undir',avoid:'fari helst ekki undir',never:'mega ekki fara undir'};
 function ramCond(k){if(k&&k.startsWith('ram:')){const key=k.slice(4),r=S.an.get(key);return {t:r?'hrútinn '+(r.name||r.id):'hrút sem finnst ekki',f:a=>a.key===key};}const c=CE[k];return c&&c[2]?{t:c[2],f:c[3]}:null;}
-const ruleTxt=ru=>{const c=CE[ru.e],r=ramCond(ru.r);return (c?c[1]:'?')+' '+VERB[ru.v]+' '+(r?r.t:'?');};
+const VERB1={pref:'fari helst undir',must:'skal fara undir',avoid:'fari helst ekki undir',never:'má ekki fara undir'};
+const condCache=new WeakMap();
+function eweCond(ru){if(ru.e!=='ids'){const c=CE[ru.e];return c?{t:c[1],f:c[3]}:null;}
+  let c=condCache.get(ru);if(c&&c.an===S.an)return c;const ids=ru.ids||[],set=new Set(ids);
+  const nm=ids.map(k=>{const a=S.an.get(k);return a?a.id+(a.name?' '+a.name:''):String(k).split('|')[1]||k;});
+  c={an:S.an,t:(nm.length===1?'Ærin ':'Ærnar ')+(nm.length>5?nm.slice(0,5).join(', ')+' og '+(nm.length-5)+' aðrar':nm.join(', ')),f:a=>set.has(a.key)};condCache.set(ru,c);return c;}
+const ruleTxt=ru=>{const c=eweCond(ru),r=ramCond(ru.r),one=ru.e==='ids'&&(ru.ids||[]).length===1;return (c?c.t:'?')+' '+(one?VERB1:VERB)[ru.v]+' '+(r?r.t:'?');};
+const ramOptsHtml=()=>COND.filter(c=>c[2]&&c[0]!=='all').map(c=>`<option value="${c[0]}">${c[2]}</option>`).join('')+(S.rams.length?'<optgroup label="Ákveðinn hrútur">'+S.rams.map(r=>`<option value="ram:${esc(r.key)}">hrútinn ${esc(r.name||r.id)}</option>`).join('')+'</optgroup>':'');
 function renderRules(){
   const rules=S.set.rules||[],rams=S.rams.filter(r=>rs(r).use),ewes=S.ewes.filter(e=>es(e).use);
-  $('#ruleList').innerHTML=rules.map((ru,i)=>{const c=CE[ru.e],rc=ramCond(ru.r);const ne=c?ewes.filter(c[3]).length:0,nr=rc?rams.filter(rc.f).length:0;
+  $('#ruleList').innerHTML=rules.map((ru,i)=>{const c=eweCond(ru),rc=ramCond(ru.r);const ne=c?ewes.filter(c.f).length:0,nr=rc?rams.filter(rc.f).length:0;
     return `<label><span><b>${i+1}.</b> ${esc(ruleTxt(ru))} <span class="muted small">(${ne} ær · ${nr} ${nr===1?'hrútur':'hrútar'})</span>${nr?'':' <span class="chip warn">enginn hrútur uppfyllir þetta</span>'}</span><button type="button" data-rdel="${i}">Eyða</button></label>`;}).join('')||'<p class="muted small">Engar sérreglur enn.</p>';
   const ve=$('#ru-e').value,vr=$('#ru-r').value;
   $('#ru-e').innerHTML=COND.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
-  $('#ru-r').innerHTML=COND.filter(c=>c[2]&&c[0]!=='all').map(c=>`<option value="${c[0]}">${c[2]}</option>`).join('')+(S.rams.length?'<optgroup label="Ákveðinn hrútur">'+S.rams.map(r=>`<option value="ram:${esc(r.key)}">hrútinn ${esc(r.name||r.id)}</option>`).join('')+'</optgroup>':'');
+  const sr=$('#sel-r').value;$('#ru-r').innerHTML=ramOptsHtml();$('#sel-r').innerHTML=ramOptsHtml();
   if(ve)$('#ru-e').value=ve;if(vr&&[...$('#ru-r').options].some(o=>o.value===vr))$('#ru-r').value=vr;
+  if(sr&&[...$('#sel-r').options].some(o=>o.value===sr))$('#sel-r').value=sr;else{const f=[...$('#sel-r').options].find(o=>o.value.startsWith('ram:'));if(f)$('#sel-r').value=f.value;}
 }
 /* ---------- stigagjöf ---------- */
 const adj=(t,x)=>t==='fita'?100+S.set.fitaDir*(x-100):x;
@@ -454,14 +469,14 @@ function pairInfo(r,e){
   const hr=hornG(r),he=hornG(e);
   if(st.horn!=='off'&&hr&&he&&hr!==he){if(st.horn==='hard'){o.cost+=1e5;o.notes.push('Hyrnt á móti kollóttu');}else{o.cost+=30;o.notes.push('Hyrnt á móti kollóttu');}}
   if(st.color!=='off'&&r.color!=null&&e.color!=null&&isWhite(r.color)!==isWhite(e.color)){if(st.color==='hard'){o.cost+=1e5;}else o.cost+=15;o.notes.push('Hvítt á móti mislitu');}
-  (st.rules||[]).forEach((ru,i)=>{const c=CE[ru.e],rc=ramCond(ru.r);if(!c||!rc||!c[3](e))return;const m=rc.f(r);
+  (st.rules||[]).forEach((ru,i)=>{const c=eweCond(ru),rc=ramCond(ru.r);if(!c||!rc||!c.f(e))return;const m=rc.f(r);
     if((ru.v==='must'&&!m)||(ru.v==='never'&&m)){o.cost+=1e5;o.notes.push('Brýtur sérreglu '+(i+1));}
     else if((ru.v==='pref'&&!m)||(ru.v==='avoid'&&m))o.cost+=35;});
   return o;
 }
 
 /* ---------- bestun ---------- */
-function solve(){
+function solve(mode){
   const rams=S.rams.filter(r=>rs(r).use),ewes=S.ewes.filter(e=>es(e).use);
   const n=ewes.length,m=rams.length,M=m+1,st=S.set;
   const C=new Float64Array(n*M),info=new Array(n*m),q=new Float64Array(n);
@@ -470,15 +485,20 @@ function solve(){
   const feas=new Int32Array(n);
   for(let i=0;i<n;i++){q[i]=eweIndex(ewes[i]);C[i*M+m]=1e6;for(let j=0;j<m;j++){const o=pairInfo(rams[j],ewes[i]);info[i*m+j]=o;C[i*M+j]=o.hard?Infinity:o.cost;if(!o.hard&&o.cost<1e4)feas[i]++;}}
   let qAll=0;for(let i=0;i<n;i++)qAll+=q[i];qAll=n?qAll/n:100;
+  const keep=mode!=='fresh'&&S.plan&&S.plan.a,STK=mode==='keep'?25:6,prevJ=new Int32Array(n).fill(-1);
+  if(keep){const idx=new Map(rams.map((r,j)=>[r.key,j]));ewes.forEach((e,i)=>{const k=S.plan.a[e.key];if(k&&idx.has(k))prevJ[i]=idx.get(k);});
+    for(let i=0;i<n;i++)if(prevJ[i]>=0)for(let j=0;j<M;j++)if(j!==prevJ[i]&&C[i*M+j]!==Infinity)C[i*M+j]+=STK;}
   for(let j=0;j<m;j++){let s=0,c=0;for(let i=0;i<n;i++)if(C[i*M+j]<1e4){s+=q[i];c++;}mu[j]=c?s/c:qAll;tgt[j]=capTot>n?cap[j]*n/capTot:cap[j];}
   const WB=(st.w.jofn/5)*.5,WC=1.5;
   const pen=(j,c,s)=>j===m?0:(c?WB*(s-c*mu[j])*(s-c*mu[j])/c:0)+WC*(c-tgt[j])*(c-tgt[j]);
   const put=(i,j)=>{asg[i]=j;cnt[j]++;sq[j]+=q[i];};
   // handfestar paranir
-  ewes.forEach((e,i)=>{const f=es(e).fix;if(!f)return;const j=rams.findIndex(r=>r.key===f);if(j<0)return;lock[i]=1;const o=info[i*m+j];if(o.hard){o.notes.push('Fest handvirkt þrátt fyrir: '+o.hard);C[i*M+j]=0;}put(i,j);});
+  ewes.forEach((e,i)=>{const f=es(e).fix;if(!f)return;const j=rams.findIndex(r=>r.key===f);if(j<0)return;lock[i]=1;if(info[i*m+j].hard)C[i*M+j]=0;put(i,j);});
   // upphafslausn
   const ord=[...Array(n).keys()].filter(i=>!lock[i]).sort((a,b)=>feas[a]-feas[b]||q[b]-q[a]);
-  for(const i of ord){let bj=m,bc=1e6;for(let j=0;j<m;j++){if(cnt[j]>=cap[j])continue;const c=C[i*M+j]+pen(j,cnt[j]+1,sq[j]+q[i])-pen(j,cnt[j],sq[j]);if(c<bc){bc=c;bj=j;}}put(i,bj);}
+  const placed=new Uint8Array(n);
+  if(keep)for(const i of ord){const j=prevJ[i];if(j>=0&&cnt[j]<cap[j]&&C[i*M+j]<1e4){put(i,j);placed[i]=1;}}
+  for(const i of ord){if(placed[i])continue;let bj=m,bc=1e6;for(let j=0;j<m;j++){if(cnt[j]>=cap[j])continue;const c=C[i*M+j]+pen(j,cnt[j]+1,sq[j]+q[i])-pen(j,cnt[j],sq[j]);if(c<bc){bc=c;bj=j;}}put(i,bj);}
   let sd=(st.seed*2654435761)|0;const rnd=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
   const dMove=(i,j)=>{const a=asg[i];return C[i*M+j]-C[i*M+a]+pen(j,cnt[j]+1,sq[j]+q[i])-pen(j,cnt[j],sq[j])+pen(a,cnt[a]-1,sq[a]-q[i])-pen(a,cnt[a],sq[a]);};
   const dSwap=(i,k)=>{const a=asg[i],b=asg[k];return C[i*M+b]+C[k*M+a]-C[i*M+a]-C[k*M+b]+pen(a,cnt[a],sq[a]-q[i]+q[k])-pen(a,cnt[a],sq[a])+pen(b,cnt[b],sq[b]-q[k]+q[i])-pen(b,cnt[b],sq[b]);};
@@ -486,20 +506,39 @@ function solve(){
   const swap=(i,k)=>{const a=asg[i],b=asg[k];sq[a]+=q[k]-q[i];sq[b]+=q[i]-q[k];asg[i]=b;asg[k]=a;};
   if(n>1&&m>0){
     const iters=Math.min(500000,40000+1500*n);
-    for(let it=0;it<iters;it++){const T=6*(1-it/iters)+.02,i=(rnd()*n)|0;if(lock[i])continue;
+    const T0=keep?(mode==='keep'?1.5:3):6;for(let it=0;it<iters;it++){const T=T0*(1-it/iters)+.02,i=(rnd()*n)|0;if(lock[i])continue;
       if(rnd()<.45){const j=(rnd()*M)|0;if(j===asg[i]||cnt[j]>=cap[j]||C[i*M+j]===Infinity)continue;const d=dMove(i,j);if(d<0||rnd()<Math.exp(-d/T))move(i,j);}
       else{const k=(rnd()*n)|0;if(lock[k]||asg[k]===asg[i]||C[i*M+asg[k]]===Infinity||C[k*M+asg[i]]===Infinity)continue;const d=dSwap(i,k);if(d<0||rnd()<Math.exp(-d/T))swap(i,k);}}
     for(let pass=0,ch=true;ch&&pass<8;pass++){ch=false;
       for(let i=0;i<n;i++){if(lock[i])continue;let bj=-1,bd=-1e-9;for(let j=0;j<M;j++){if(j===asg[i]||cnt[j]>=cap[j]||C[i*M+j]===Infinity)continue;const d=dMove(i,j);if(d<bd){bd=d;bj=j;}}if(bj>=0){move(i,bj);ch=true;}}
       for(let i=0;i<n;i++){if(lock[i])continue;for(let k=i+1;k<n;k++){if(lock[k]||asg[k]===asg[i]||C[i*M+asg[k]]===Infinity||C[k*M+asg[i]]===Infinity)continue;if(dSwap(i,k)<-1e-9){swap(i,k);ch=true;}}}}
   }
-  const groups=rams.map(r=>({ram:r,rows:[]})),un=[];
-  ewes.forEach((e,i)=>{const j=asg[i];if(j===m){const why={};for(let k=0;k<m;k++){const o=info[i*m+k];const t=o.hard||(cnt[k]>=cap[k]?'Hrútar sem henta eru fullsetnir':null);if(t)why[t]=1;}un.push({e,why:Object.keys(why).join('; ')||'Enginn hrútur í notkun'});}
-    else groups[j].rows.push({e,q:q[i],o:info[i*m+j],fix:!!lock[i]});});
-  for(const g of groups){g.rows.sort((a,b)=>(a.e.by||0)-(b.e.by||0)||a.e.id.localeCompare(b.e.id));g.cap=rs(g.ram).cap;}
-  return {groups,un,n,qAll};
+  const a={},why={};
+  ewes.forEach((e,i)=>{const j=asg[i];if(j===m){a[e.key]='';const w={};for(let k=0;k<m;k++){const o=info[i*m+k];const t=o.hard||(cnt[k]>=cap[k]?'Hrútar sem henta eru fullsetnir':null);if(t)w[t]=1;}why[e.key]=Object.keys(w).join('; ')||'Enginn hrútur í notkun';}
+    else a[e.key]=rams[j].key;});
+  return {a,why};
 }
-let runT;function run(){clearTimeout(runT);runT=setTimeout(()=>{S.res=solve();renderResult();persist();},60);}
+function buildResult(a,why){
+  const rams=S.rams.filter(r=>rs(r).use),ewes=S.ewes.filter(e=>es(e).use),gi=new Map(rams.map((r,j)=>[r.key,j]));
+  const groups=rams.map(r=>({ram:r,rows:[],cap:rs(r).cap})),un=[],old=S.diffFrom;let qs=0;
+  for(const e of ewes){const q=eweIndex(e);qs+=q;const k=a[e.key],j=k?gi.get(k):undefined;
+    if(j===undefined){un.push({e,why:(why&&why[e.key])||'Ekki pöruð enn. Smelltu á Endurraða.'});continue;}
+    const r=rams[j],o=pairInfo(r,e),fix=es(e).fix===r.key;if(o.hard)o.notes.unshift((fix?'Fest handvirkt þrátt fyrir: ':'Brýtur reglu: ')+o.hard);
+    const was=old&&old[e.key]!==undefined&&old[e.key]!==r.key?old[e.key]:null;
+    groups[j].rows.push({e,q,o,fix,was});}
+  for(const g of groups)g.rows.sort((x,y)=>(x.e.by||0)-(y.e.by||0)||x.e.id.localeCompare(y.e.id));
+  return {groups,un,n:ewes.length,qAll:ewes.length?qs/ewes.length:100};
+}
+const sameA=(x,y)=>{if(!x||!y)return false;const k=Object.keys(x);if(k.length!==Object.keys(y).length)return false;return k.every(i=>x[i]===y[i]);};
+function pushHist(){if(S.plan){S.hist.push(S.plan);if(S.hist.length>10)S.hist.shift();}}
+function commit(a,why,solved){const old=S.plan&&S.plan.a;if(!sameA(old,a))pushHist();
+  S.diffFrom=solved&&old?old:null;if(solved)S.dirty=0;S.plan={a,why,t:Date.now()};S.res=buildResult(a,why);renderResult();persist();}
+let runT;function run(mode){clearTimeout(runT);runT=setTimeout(()=>{const r=solve(mode);commit(r.a,r.why,true);},60);}
+function manualMove(ek,rk){const e=S.an.get(ek);if(!e||!S.plan)return;const s=es(e);
+  if(rk==='__free'){s.fix='';}else{s.fix=rk;}
+  pushHist();const a=Object.assign({},S.plan.a);if(rk!=='__free')a[ek]=rk;
+  S.plan={a,why:S.plan.why,t:Date.now()};S.diffFrom=null;S.dirty++;S.res=buildResult(a,S.plan.why);renderResult();persist();}
+function undo(){const p=S.hist.pop();if(!p)return;S.plan=p;S.diffFrom=null;S.dirty=0;S.res=buildResult(p.a,p.why);renderResult();persist();toast('Fyrri pörun sótt');}
 
 /* ---------- birting ---------- */
 const flagHtml=a=>'<span class="flags">'+al2(a).map(c=>`<span class="fl ${AL[c].c}" title="${c==='ARQ'?'Hlutlaus':c==='OVIST'?'Verndandi: R171, T137, C151 eða H154 (ekki greint á milli)':c==='?'?'Ógreint':c}">${AL[c].t}</span>`).join('')+'</span>';
@@ -548,14 +587,14 @@ function renderRams(){
   $('#ramTable').innerHTML=h;
 }
 function renderEwes(){
-  const f=$('#eweFilter').value.trim().toLowerCase();const as={};if(S.res)for(const g of S.res.groups)for(const r of g.rows)as[r.e.key]=g.ram;
-  const opts=S.rams.filter(r=>rs(r).use);
-  let h='<tr><th>Halda</th><th>Ær</th><th>Fædd</th><th>Horn</th><th>Litur</th><th>Riða</th><th class="num">Gerð</th><th class="num">Fita</th><th class="num">Frjós.</th><th class="num">Mjólk</th><th class="num">Heild</th><th class="num">Afurðir</th><th>Tillaga</th><th>Fest á</th></tr>';let c=0;
-  for(const e of S.ewes){if(f&&!(e.id+' '+e.name).toLowerCase().includes(f))continue;c++;const s=es(e),a=as[e.key];
-    h+=`<tr class="${s.use?'':'off'}"><td><input type="checkbox" data-ewe="${esc(e.key)}" data-f="use" aria-label="Halda ${esc(e.id)}"${s.use?' checked':''}></td><td>${label(e)}${isGem(e)?' <span class="chip">gemlingur</span>':''}</td><td>${e.by||'–'}</td><td>${hornTxt(e)}</td><td>${litHtml(e)}</td><td>${flagHtml(e)}</td>${TRAITS.map(([t])=>bcell(e,t)).join('')}<td class="num ${e.af?(e.af.l>=6?'hi':e.af.l<4?'lo':''):''}">${e.af?fmt(e.af.l,1):'–'}</td><td>${a?esc(a.name||a.id):'–'}</td>
+  const terms=$('#eweFilter').value.trim().toLowerCase().split(/[\s,;]+/).filter(Boolean);const as={};if(S.res)for(const g of S.res.groups)for(const r of g.rows)as[r.e.key]=g.ram;
+  const opts=S.rams.filter(r=>rs(r).use);S.vis=[];
+  let h='<tr><th><input type="checkbox" id="selAll" aria-label="Velja allar sem sjást"></th><th>Halda</th><th>Ær</th><th>Fædd</th><th>Horn</th><th>Litur</th><th>Riða</th><th class="num">Gerð</th><th class="num">Fita</th><th class="num">Frjós.</th><th class="num">Mjólk</th><th class="num">Heild</th><th class="num">Afurðir</th><th>Tillaga</th><th>Fest á</th></tr>';let c=0;
+  for(const e of S.ewes){const hay=(e.id+' '+e.name+' '+(e.eid||'')).toLowerCase();if(terms.length&&!terms.some(t=>hay.includes(t)))continue;c++;S.vis.push(e.key);const s=es(e),a=as[e.key];
+    h+=`<tr class="${s.use?'':'off'}"><td><input type="checkbox" data-sel="${esc(e.key)}" aria-label="Velja ${esc(e.id)}"${S.sel.has(e.key)?' checked':''}></td><td><input type="checkbox" data-ewe="${esc(e.key)}" data-f="use" aria-label="Halda ${esc(e.id)}"${s.use?' checked':''}></td><td>${label(e)}${isGem(e)?' <span class="chip">gemlingur</span>':''}</td><td>${e.by||'–'}</td><td>${hornTxt(e)}</td><td>${litHtml(e)}</td><td>${flagHtml(e)}</td>${TRAITS.map(([t])=>bcell(e,t)).join('')}<td class="num ${e.af?(e.af.l>=6?'hi':e.af.l<4?'lo':''):''}">${e.af?fmt(e.af.l,1):'–'}</td><td>${a?esc(a.name||a.id):'–'}</td>
     <td><select data-ewe="${esc(e.key)}" data-f="fix" aria-label="Festa á hrút"><option value="">sjálfvirkt</option>${opts.map(r=>`<option value="${esc(r.key)}"${s.fix===r.key?' selected':''}>${esc(r.name||r.id)}</option>`).join('')}</select></td></tr>`;}
-  if(!c)h+='<tr><td colspan="14" class="muted">Engar ær fundust.</td></tr>';
-  $('#eweTable').innerHTML=h;
+  if(!c)h+='<tr><td colspan="15" class="muted">Engar ær fundust.</td></tr>';
+  $('#eweTable').innerHTML=h;$('#selN').textContent=S.sel.size;const sa=$('#selAll');sa.checked=S.vis.length>0&&S.vis.every(k=>S.sel.has(k));
 }
 function gstat(g){const n=g.rows.length,avg=f=>n?g.rows.reduce((s,r)=>s+f(r),0)/n:null;const L=t=>{const v=g.rows.map(r=>r.o.lamb[t]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
   return {n,q:avg(r=>r.q),F:avg(r=>r.o.F),pp:avg(r=>r.o.pProt),pv:avg(r=>r.o.pV),gerd:L('gerd'),fita:L('fita'),frjo:L('frjo'),mjolk:L('mjolk'),exc:g.rows.filter(r=>r.o.notes.length).length};}
@@ -567,17 +606,22 @@ function renderResult(){
    <div class="tile${R.un.length?' alert':''}"><b>${R.un.length}</b>ær án hrúts</div>
    <div class="tile${exc?' alert':''}"><b>${exc}</b>paranir sem víkja frá reglu</div>
    <div class="tile"><b>${fmt(mF*100,1)} %</b>meðalskyldleiki lamba</div>
-   <div class="tile"><b>${fmt(pp*100)} %</b>lamba fá líklega verndandi samsætu</div>`;
-  $('#warn').innerHTML=R.un.length?`<div class="banner"><b>Ær sem fengu engan hrút:</b> ${R.un.map(u=>`${esc(u.e.id)}${u.e.name?' '+esc(u.e.name):''} <span class="muted">(${esc(u.why)})</span>`).join(', ')}. Hækkaðu hámark hjá hrútum, bættu við hrút eða slakaðu á reglu.</div>`:'';
+   <div class="tile"><b>${fmt(pp*100)} %</b>lamba fá líklega verndandi samsætu</div>${S.diffFrom?`<div class="tile"><b>${all.filter(x=>x.was!=null).length}</b>ær færðar frá fyrri pörun</div>`:''}`;
+  $('#undoBtn').disabled=!S.hist.length;$('#undoBtn').textContent=S.hist.length?`Afturkalla (${S.hist.length})`:'Afturkalla';$('#redoBtn').className=S.dirty?'primary':'';
+  const over=R.groups.filter(g=>g.rows.length>g.cap);
+  $('#warn').innerHTML=(S.dirty?`<div class="banner"><b>Þú hefur breytt ${S.dirty} ${S.dirty===1?'pörun':'pörunum'} handvirkt.</b> Ærnar sem þú færðir eru festar á nýja hrútinn. Smelltu á <b>Endurraða</b> til að laga fjölda og dreifingu í kringum breytingarnar; annað helst eins og hægt er.${over.length?' Of margar ær eru núna undir '+over.map(g=>esc(g.ram.name||g.ram.id)+' ('+g.rows.length+'/'+g.cap+')').join(', ')+'.':''}</div>`:'')+
+   (R.un.length?`<div class="banner"><b>Ær sem fengu engan hrút:</b> ${R.un.map(u=>`${esc(u.e.id)}${u.e.name?' '+esc(u.e.name):''} <span class="muted">(${esc(u.why)})</span>`).join(', ')}. Hækkaðu hámark hjá hrútum, bættu við hrút eða slakaðu á reglu.</div>`:'');
+  const used=S.rams.filter(r=>rs(r).use),rn=k=>{const r=S.an.get(k);return r?(r.name||r.id):'?';};
   let h='';
-  for(const g of R.groups){const r=g.ram,s=gstat(g),over=Math.abs((s.q??R.qAll)-R.qAll);
-    h+=`<div class="card"><header><div class="t"><span><b>${esc(r.name||r.id)}</b> <span class="muted">${esc(r.id)}</span></span><span>${flagHtml(r)} <span class="chip">${hornTxt(r)}</span> <span class="chip">${s.n} / ${g.cap}</span></span></div>
+  for(const g of R.groups){const r=g.ram,s=gstat(g);
+    h+=`<div class="card"><header><div class="t"><span><b>${esc(r.name||r.id)}</b> <span class="muted">${esc(r.id)}</span></span><span>${flagHtml(r)} <span class="chip">${hornTxt(r)}</span> <span class="chip${s.n>g.cap?' bad':''}">${s.n} / ${g.cap}</span></span></div>
      <div class="stats"><span>Hrútur: gerð <b>${fmt(r.blup.gerd)}</b> fita <b>${fmt(r.blup.fita)}</b> frjós. <b>${fmt(r.blup.frjo)}</b> mjólk <b>${fmt(r.blup.mjolk)}</b></span></div>
      <div class="stats"><span>Meðaleinkunn áa <b>${fmt(s.q,1)}</b> (búið ${fmt(R.qAll,1)})</span><span>Væntanleg lömb: gerð <b>${fmt(s.gerd,1)}</b> fita <b>${fmt(s.fita,1)}</b> frjós. <b>${fmt(s.frjo,1)}</b> mjólk <b>${fmt(s.mjolk,1)}</b></span><span>Skyldleiki <b>${fmt((s.F||0)*100,1)} %</b></span><span>Verndandi <b>${fmt((s.pp||0)*100)} %</b></span></div></header>
-     <div class="tw"><table><tr><th>Ær</th><th>Horn</th><th>Riða</th><th class="num">Gerð</th><th class="num">Fita</th><th class="num">Frjós.</th><th class="num">Mjólk</th><th class="num">Afurðir</th><th class="num">Skyldl.</th><th>Athugasemd</th></tr>`;
-    for(const x of g.rows){const e=x.e,nt=[...x.o.notes];if(x.fix&&!nt.some(t=>/^Fest/.test(t)))nt.unshift('Fest handvirkt');
-      h+=`<tr><td>${label(e)}${isGem(e)?' <span class="chip">gemlingur</span>':''}</td><td>${hornTxt(e)}</td><td>${flagHtml(e)}</td>${['gerd','fita','frjo','mjolk'].map(t=>bcell(e,t)).join('')}<td class="num">${e.af?fmt(e.af.l,1):'–'}</td><td class="num ${x.o.F>.03?'lo':''}">${x.o.F>0?fmt(x.o.F*100,1)+' %':'–'}</td><td>${nt.map(t=>`<span class="chip ${/^Fest h/.test(t)&&!/þrátt/.test(t)?'':'warn'}">${esc(t)}</span>`).join(' ')}</td></tr>`;}
-    if(!g.rows.length)h+='<tr><td colspan="10" class="muted">Engar ær.</td></tr>';
+     <div class="tw"><table><tr><th>Ær</th><th>Færa á</th><th>Horn</th><th>Riða</th><th class="num">Gerð</th><th class="num">Fita</th><th class="num">Frjós.</th><th class="num">Mjólk</th><th class="num">Afurðir</th><th class="num">Skyldl.</th><th>Athugasemd</th></tr>`;
+    for(const x of g.rows){const e=x.e,nt=[...x.o.notes];if(x.fix&&!nt.some(t=>/^Fest/.test(t)))nt.unshift('Fest handvirkt');if(x.was!=null)nt.push(x.was?'Var undir '+rn(x.was):'Var án hrúts');
+      h+=`<tr><td>${label(e)}${isGem(e)?' <span class="chip">gemlingur</span>':''}</td><td><select data-mv="${esc(e.key)}" aria-label="Færa ${esc(e.id)} á annan hrút">${used.map(u=>`<option value="${esc(u.key)}"${u.key===r.key?' selected':''}>${esc(u.name||u.id)}</option>`).join('')}${x.fix?'<option value="__free">losa festingu</option>':''}</select></td><td>${hornTxt(e)}</td><td>${flagHtml(e)}</td>${['gerd','fita','frjo','mjolk'].map(t=>bcell(e,t)).join('')}<td class="num">${e.af?fmt(e.af.l,1):'–'}</td><td class="num ${x.o.F>.03?'lo':''}">${x.o.F>0?fmt(x.o.F*100,1)+' %':'–'}</td><td>${nt.map(t=>`<span class="chip ${(/^Fest h/.test(t)&&!/þrátt/.test(t))||/^Var /.test(t)?'':'warn'}">${esc(t)}</span>`).join(' ')}</td>
+</tr>`;}
+    if(!g.rows.length)h+='<tr><td colspan="11" class="muted">Engar ær.</td></tr>';
     h+='</table></div></div>';}
   $('#cards').innerHTML=h||'<p class="muted">Engir hrútar í notkun.</p>';
   renderEwes();
@@ -642,7 +686,7 @@ fi.addEventListener('change',()=>{handleFiles([...fi.files]);fi.value='';});
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
 drop.addEventListener('drop',e=>handleFiles([...e.dataTransfer.files]));
 $('#clearBtn').addEventListener('click',()=>{S.files=[];S.demo=false;$('#fileMsg').textContent='';rebuild();});
-$('#demoBtn').addEventListener('click',()=>{S.demo=true;S.demoInit=false;rebuild();});$('#demoOff').addEventListener('click',()=>{S.demo=false;S.ramSet={};S.eweSet={};rebuild();});
+$('#demoBtn').addEventListener('click',()=>{S._real={plan:S.plan,hist:S.hist};S.plan=null;S.hist=[];S.diffFrom=null;S.dirty=0;S.demo=true;S.demoInit=false;rebuild();});$('#demoOff').addEventListener('click',()=>{S.demo=false;S.ramSet={};S.eweSet={};if(S._real){S.plan=S._real.plan;S.hist=S._real.hist||[];S._real=null;}S.diffFrom=null;S.dirty=0;rebuild();});
 $('#files').addEventListener('change',e=>{const n=e.target.dataset.sex;if(n==null)return;const f=S.files.find(f=>f.name===n);if(f){f.sexOver=e.target.value;rebuild();}});
 $('#s-set').addEventListener('input',e=>{const t=e.target;
   if(t.dataset.w){S.set.w[t.dataset.w]=+t.value;$('#o-'+t.dataset.w).textContent=t.value;run();return;}
@@ -651,9 +695,13 @@ $('#s-set').addEventListener('input',e=>{const t=e.target;
   if(k==='lambs'||k==='year'||k==='hnifl'){finalize();renderRams();}
   if(k==='fitaDir')renderRams();run();});
 $('#ramTable').addEventListener('change',e=>{const t=e.target,k=t.dataset.ram;if(!k)return;const s=S.ramSet[k];if(t.dataset.f==='use'){s.use=t.checked;t.closest('tr').className=s.use?'':'off';}else if(t.dataset.f==='cap')s.cap=Math.max(0,parseInt(t.value)||0);else if(t.dataset.f==='horn')s.horn=+t.value||0;else s.group=t.value;renderRules();run();});
-$('#eweTable').addEventListener('change',e=>{const t=e.target,k=t.dataset.ewe;if(!k)return;const s=S.eweSet[k];if(t.dataset.f==='use')s.use=t.checked;else s.fix=t.value;if(t.dataset.f==='use')renderRules();run();});
+$('#eweTable').addEventListener('change',e=>{const t=e.target;if(t.dataset.sel){t.checked?S.sel.add(t.dataset.sel):S.sel.delete(t.dataset.sel);$('#selN').textContent=S.sel.size;return;}
+  if(t.id==='selAll'){for(const k of S.vis)t.checked?S.sel.add(k):S.sel.delete(k);renderEwes();return;}const k=t.dataset.ewe;if(!k)return;const s=S.eweSet[k];if(t.dataset.f==='use')s.use=t.checked;else s.fix=t.value;if(t.dataset.f==='use')renderRules();run();});
 $('#eweFilter').addEventListener('input',renderEwes);
 $('#ruleForm').addEventListener('submit',e=>{e.preventDefault();(S.set.rules=S.set.rules||[]).push({e:$('#ru-e').value,v:$('#ru-v').value,r:$('#ru-r').value});renderRules();run();});
+$('#selRule').addEventListener('click',()=>{if(!S.sel.size){toast('Veldu fyrst ær í listanum.');return;}
+  (S.set.rules=S.set.rules||[]).push({e:'ids',ids:[...S.sel],v:$('#sel-v').value,r:$('#sel-r').value});const n=S.sel.size;S.sel.clear();renderRules();renderEwes();run();toast(`Regla fyrir ${n} ${n===1?'á':'ær'} búin til`);});
+$('#selClear').addEventListener('click',()=>{S.sel.clear();renderEwes();});
 $('#ruleList').addEventListener('click',e=>{const i=e.target.dataset.rdel;if(i==null)return;S.set.rules.splice(+i,1);renderRules();run();});
 const ALOPT=[['ARQ','hlutlaus (gult)'],['R171','R171'],['OVIST','röndótt grænt (verndandi, ógreint hver)'],['T137','T137'],['C151','C151'],['H154','H154'],['N138','N138'],['V136','V136'],['','ógreint']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
 $('#x-a1').innerHTML=ALOPT;$('#x-a2').innerHTML=ALOPT;
@@ -662,7 +710,10 @@ $('#extForm').addEventListener('submit',e=>{e.preventDefault();const a=idName($(
   S.ext=S.ext.filter(x=>!(x.id===a.id&&first(x.name)===first(a.name)));const [lc,lb]=$('#x-lit').value.split('|');S.ext.push({id:a.id,name:a.name,horn:+$('#x-horn').value,blup:b,al:[$('#x-a1').value,$('#x-a2').value],color:lc?+lc:null,carry:{morautt:lb==='mo',mislitt:lb==='mi'||lb==='mo'}});e.target.reset();rebuild();toast('Hrút bætt við');});
 $('#ramTable').addEventListener('click',e=>{const k=e.target.dataset.rm;if(k==null)return;S.ext=S.ext.filter(x=>x.id+'|'+x.name!==k);rebuild();});
 $('#capAllBtn').addEventListener('click',()=>{const v=Math.max(0,parseInt($('#capAll').value)||0);for(const r of S.rams)rs(r).cap=v;renderRams();run();});
-$('#againBtn').addEventListener('click',()=>{S.set.seed=(S.set.seed||1)+1;run();toast('Ný tillaga reiknuð');});
+$('#againBtn').addEventListener('click',()=>{S.set.seed=(S.set.seed||1)+1;run('fresh');toast('Raðað upp á nýtt. Afturkalla sækir fyrri pörun.');});
+$('#redoBtn').addEventListener('click',()=>{run('keep');toast('Endurraðað út frá fyrri pörun');});
+$('#undoBtn').addEventListener('click',undo);
+$('#cards').addEventListener('change',e=>{const k=e.target.dataset.mv;if(k)manualMove(k,e.target.value);});
 $('#xlsxBtn').addEventListener('click',exportXlsx);$('#alertBtn').addEventListener('click',exportAlert);$('#fjvBtn').addEventListener('click',exportFjarvis);
 const fvSync=()=>{$('#fv-dl').hidden=$('#fv-dmode').value!=='one';};
 try{const o=JSON.parse(localStorage.getItem('fengitid-fjarvis')||'null');if(o){$('#fv-num').value=o.n||'val';$('#fv-dmode').value=o.m||'none';$('#fv-date').value=o.d||'';}}catch(e){}fvSync();
